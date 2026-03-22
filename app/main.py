@@ -1,5 +1,8 @@
+import time
+
 from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.config import APP_NAME, APP_VERSION
@@ -7,7 +10,20 @@ from app.database import Base, engine
 from app.deps import get_db
 from app import crud, schemas
 
-Base.metadata.create_all(bind=engine)
+
+def init_db_with_retry(retries: int = 10, delay: int = 3):
+    for attempt in range(1, retries + 1):
+        try:
+            Base.metadata.create_all(bind=engine)
+            print("Database initialized successfully.")
+            return
+        except OperationalError as exc:
+            print(f"Database connection failed (attempt {attempt}/{retries}): {exc}")
+            time.sleep(delay)
+    raise RuntimeError("Could not connect to the database after multiple attempts.")
+
+
+init_db_with_retry()
 
 app = FastAPI(
     title=APP_NAME,
